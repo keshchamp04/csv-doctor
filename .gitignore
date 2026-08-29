@@ -1,0 +1,14 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+.env
+
+# Node / Next.js (for when frontend gets added later)
+node_modules/
+.next/
+.env.local
+
+# OS/editor
+.vscode/
+.DS_Store
