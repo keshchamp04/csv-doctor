@@ -75,3 +75,70 @@ def analyze(df: pd.DataFrame) -> dict:
         "duplicates": {"count": duplicate_count},
         "columns": columns_report
     }
+
+def calculate_quality_score(report: dict) -> int:
+    """
+    Calculates a quality score from 0 to 100 based on missing values, outliers, and duplicates.
+    """
+    score = 100
+
+    # 1. Missing-% penalty
+    # Find the maximum missing_pct across all columns in report["columns"].
+    # We use the worst-column (max) because a single highly-incomplete column 
+    # can render the entire dataset unusable for certain analyses.
+    max_missing_pct = 0.0
+    if report["columns"]:
+        max_missing_pct = max(col["missing_pct"] for col in report["columns"].values())
+
+    missing_penalty = 0
+    if 5 <= max_missing_pct < 20:
+        missing_penalty = 10
+    elif 20 <= max_missing_pct < 50:
+        missing_penalty = 20
+    elif max_missing_pct >= 50:
+        missing_penalty = 30
+    
+    # 2. Outlier penalty
+    # Find the maximum outliers["pct"] across all numeric columns in report["columns"].
+    # We use the worst-column (max) to highlight specific features that might be 
+    # suffering from significant noise or data entry errors.
+    max_outlier_pct = 0.0
+    numeric_outliers = [
+        col["outliers"]["pct"] 
+        for col in report["columns"].values() 
+        if col["outliers"] is not None
+    ]
+    if numeric_outliers:
+        max_outlier_pct = max(numeric_outliers)
+        
+    outlier_penalty = 0
+    if 2 <= max_outlier_pct < 10:
+        outlier_penalty = 8
+    elif 10 <= max_outlier_pct < 25:
+        outlier_penalty = 12
+    elif max_outlier_pct >= 25:
+        outlier_penalty = 15
+
+    # 3. Duplicate penalty
+    # duplicate_pct = (report["duplicates"]["count"] / report["shape"]["rows"]) * 100.
+    # High duplication rates often indicate issues with data collection or ETL processes.
+    rows = report["shape"]["rows"]
+    duplicate_count = report["duplicates"]["count"]
+    duplicate_pct = (duplicate_count / rows * 100) if rows > 0 else 0.0
+
+    duplicate_penalty = 0
+    if duplicate_pct == 0:
+        duplicate_penalty = 0
+    elif 0 < duplicate_pct < 5:
+        duplicate_penalty = 10
+    elif 5 <= duplicate_pct < 20:
+        duplicate_penalty = 15
+    elif duplicate_pct >= 20:
+        duplicate_penalty = 20
+
+    # Subtract all three penalties from 100
+    score = 100 - missing_penalty - outlier_penalty - duplicate_penalty
+    
+    # Apply a defensive floor: score = max(0, score)
+    return int(max(0, score))
+

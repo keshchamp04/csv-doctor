@@ -82,3 +82,111 @@ def test_normal_iqr_case():
     assert results['columns']['A']['outliers']['count'] == 1
     assert results['columns']['A']['outliers']['pct'] == pytest.approx(100 / 6)
 
+
+from analysis.analyzer import calculate_quality_score
+
+def test_quality_score_perfect():
+    """Clean dataset should score 100."""
+    report = {
+        "shape": {"rows": 100, "columns": 1},
+        "duplicates": {"count": 0},
+        "columns": {
+            "A": {"missing_pct": 0.0, "outliers": {"pct": 0.0}}
+        }
+    }
+    assert calculate_quality_score(report) == 100
+
+def test_quality_score_missing_boundaries():
+    """Test missing-% penalty boundaries: 5, 20, 50."""
+    # < 5 -> 0 penalty
+    report = {
+        "shape": {"rows": 100, "columns": 1},
+        "duplicates": {"count": 0},
+        "columns": {"A": {"missing_pct": 4.9, "outliers": {"pct": 0.0}}}
+    }
+    assert calculate_quality_score(report) == 100
+
+    # 5% -> 10 penalty
+    report["columns"]["A"]["missing_pct"] = 5.0
+    assert calculate_quality_score(report) == 90
+
+    # 20% -> 20 penalty
+    report["columns"]["A"]["missing_pct"] = 20.0
+    assert calculate_quality_score(report) == 80
+
+    # 50% -> 30 penalty
+    report["columns"]["A"]["missing_pct"] = 50.0
+    assert calculate_quality_score(report) == 70
+
+def test_quality_score_outlier_boundaries():
+    """Test outlier penalty boundaries: 2, 10, 25."""
+    # < 2 -> 0 penalty
+    report = {
+        "shape": {"rows": 100, "columns": 1},
+        "duplicates": {"count": 0},
+        "columns": {"A": {"missing_pct": 0.0, "outliers": {"pct": 1.9}}}
+    }
+    assert calculate_quality_score(report) == 100
+
+    # 2% -> 8 penalty
+    report["columns"]["A"]["outliers"]["pct"] = 2.0
+    assert calculate_quality_score(report) == 92
+
+    # 10% -> 12 penalty
+    report["columns"]["A"]["outliers"]["pct"] = 10.0
+    assert calculate_quality_score(report) == 88
+
+    # 25% -> 15 penalty
+    report["columns"]["A"]["outliers"]["pct"] = 25.0
+    assert calculate_quality_score(report) == 85
+
+def test_quality_score_duplicate_boundaries():
+    """Test duplicate penalty boundaries: 0, 5, 20."""
+    # 0 -> 0 penalty
+    report = {
+        "shape": {"rows": 100, "columns": 1},
+        "duplicates": {"count": 0},
+        "columns": {"A": {"missing_pct": 0.0, "outliers": {"pct": 0.0}}}
+    }
+    assert calculate_quality_score(report) == 100
+
+    # 0 < pct < 5 -> 10 penalty (e.g., 1 row out of 100)
+    report["duplicates"]["count"] = 1
+    assert calculate_quality_score(report) == 90
+
+    # 5% -> 15 penalty
+    report["duplicates"]["count"] = 5
+    assert calculate_quality_score(report) == 85
+
+    # 20% -> 20 penalty
+    report["duplicates"]["count"] = 20
+    assert calculate_quality_score(report) == 80
+
+def test_quality_score_max_penalties():
+    """Test worst case scenario hitting the floor of 0."""
+    report = {
+        "shape": {"rows": 100, "columns": 1},
+        "duplicates": {"count": 50}, # 50% -> 20 penalty
+        "columns": {
+            "A": {
+                "missing_pct": 60.0, # 60% -> 30 penalty
+                "outliers": {"pct": 30.0} # 30% -> 15 penalty
+            }
+        }
+    }
+    # Max possible penalty is 30+15+20=65, so floor of 0 is unreachable 
+    # with only these 3 factors — 35 is effectively the worst case score.
+    assert calculate_quality_score(report) == 35
+    
+
+def test_quality_score_no_numeric_columns():
+    """If no numeric columns, outlier penalty should be 0."""
+    report = {
+        "shape": {"rows": 100, "columns": 1},
+        "duplicates": {"count": 0},
+        "columns": {
+            "A": {"missing_pct": 0.0, "outliers": None}
+        }
+    }
+    assert calculate_quality_score(report) == 100
+
