@@ -142,3 +142,51 @@ def calculate_quality_score(report: dict) -> int:
     # Apply a defensive floor: score = max(0, score)
     return int(max(0, score))
 
+def generate_issues(report: dict, quality_score: int) -> list[dict]:
+    """
+    Generates a list of quality issues based on the analysis report.
+    """
+    issues = []
+    
+    # Missing: 5, 20, 50
+    for col, col_data in report["columns"].items():
+        pct = col_data["missing_pct"]
+        if pct >= 5:
+            severity = "high" if pct >= 50 else ("medium" if pct >= 20 else "low")
+            issues.append({
+                "severity": severity,
+                "factor": "missing",
+                "column": col,
+                "message": f"Column '{col}' is {pct:.1f}% missing"
+            })
+            
+    # Outliers: 2, 10, 25
+    for col, col_data in report["columns"].items():
+        if col_data["outliers"] and col_data["outliers"]["pct"] >= 2:
+            pct = col_data["outliers"]["pct"]
+            severity = "high" if pct >= 25 else ("medium" if pct >= 10 else "low")
+            issues.append({
+                "severity": severity,
+                "factor": "outliers",
+                "column": col,
+                "message": f"Column '{col}' has {pct:.1f}% outlier values"
+            })
+            
+    # Duplicates: 0, 5, 20
+    rows = report["shape"]["rows"]
+    duplicate_count = report["duplicates"]["count"]
+    duplicate_pct = (duplicate_count / rows * 100) if rows > 0 else 0.0
+    if duplicate_pct > 0:
+        severity = "high" if duplicate_pct >= 20 else ("medium" if duplicate_pct >= 5 else "low")
+        issues.append({
+            "severity": severity,
+            "factor": "duplicates",
+            "column": None,
+            "message": f"{duplicate_pct:.1f}% of rows ({duplicate_count}) are exact duplicates"
+        })
+        
+    severity_order = {"high": 0, "medium": 1, "low": 2}
+    issues.sort(key=lambda x: severity_order[x["severity"]])
+    return issues
+
+

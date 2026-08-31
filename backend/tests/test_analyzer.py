@@ -190,3 +190,41 @@ def test_quality_score_no_numeric_columns():
     }
     assert calculate_quality_score(report) == 100
 
+
+
+from analysis.analyzer import generate_issues
+
+def test_generate_issues_clean():
+    report = {
+        "shape": {"rows": 100, "columns": 1},
+        "duplicates": {"count": 0},
+        "columns": {"A": {"missing_pct": 0.0, "outliers": {"pct": 0.0}}}
+    }
+    assert generate_issues(report, 100) == []
+
+def test_generate_issues_thresholds():
+    report = {
+        "shape": {"rows": 100, "columns": 3},
+        "duplicates": {"count": 6}, # 6% -> medium
+        "columns": {
+            "A": {"missing_pct": 5.0, "outliers": {"pct": 0.0}}, # low missing
+            "B": {"missing_pct": 0.0, "outliers": {"pct": 10.0}}, # medium outlier
+            "C": {"missing_pct": 55.0, "outliers": {"pct": 26.0}} # high missing/outlier
+        }
+    }
+    issues = generate_issues(report, 0)
+    
+    # Assertions for counts and content
+    assert len(issues) == 5
+    
+    # Assert sorting (High, Medium, Low)
+    severities = [i['severity'] for i in issues]
+    assert severities == ['high', 'high', 'medium', 'medium', 'low']
+    
+    # Check specific messages
+    assert issues[0]['severity'] == 'high' and issues[0]['factor'] == 'missing'
+    assert issues[1]['severity'] == 'high' and issues[1]['factor'] == 'outliers'
+    assert issues[2]['severity'] == 'medium' and issues[2]['factor'] == 'outliers'
+    assert issues[3]['severity'] == 'medium' and issues[3]['factor'] == 'duplicates'
+    assert issues[4]['severity'] == 'low' and issues[4]['factor'] == 'missing'
+
