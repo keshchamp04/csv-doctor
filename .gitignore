@@ -4,6 +4,9 @@ __pycache__/
 *.pyc
 .env
 
+# Test data (large/downloaded datasets, not project code)
+backend/test_data/
+
 # Node / Next.js (for when frontend gets added later)
 node_modules/
 .next/

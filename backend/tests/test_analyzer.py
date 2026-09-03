@@ -82,6 +82,27 @@ def test_normal_iqr_case():
     assert results['columns']['A']['outliers']['count'] == 1
     assert results['columns']['A']['outliers']['pct'] == pytest.approx(100 / 6)
 
+def test_outlier_pct_with_missing_values():
+    """
+    Test that outlier_pct is calculated against non-null count, not total rows.
+    Dataset: [1, 2, 3, None, None, 1000]
+    Total rows = 6
+    Non-null count = 4
+    Outliers = 1 (1000)
+    Expected pct = 1 / 4 * 100 = 25.0%
+    """
+    df = pd.DataFrame({
+        'A': [1, 2, 3, None, None, 1000]
+    })
+    results = analyze(df)
+    # With [1, 2, 3, 1000]:
+    # Q1 = 1.5, Q3 = 3.25, IQR = 1.75
+    # Upper Bound = 3.25 + (1.5 * 1.75) = 5.875
+    # 1000 > 5.875, so 1 outlier.
+    assert results['columns']['A']['outliers']['count'] == 1
+    assert results['columns']['A']['outliers']['pct'] == 25.0
+
+
 
 from analysis.analyzer import calculate_quality_score
 

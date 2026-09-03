@@ -57,7 +57,8 @@ def analyze(df: pd.DataFrame) -> dict:
                 upper_bound = q3 + 1.5 * iqr
                 outlier_mask = (series < lower_bound) | (series > upper_bound)
                 outlier_count = int(outlier_mask.sum())
-                outlier_pct = float((outlier_count / rows) * 100) if rows > 0 else 0.0
+                non_null_count = series.notna().sum()
+                outlier_pct = float((outlier_count / non_null_count) * 100) if non_null_count > 0 else 0.0
                 outliers = {"pct": outlier_pct, "count": outlier_count}
         
         columns_report[str(col)] = {
