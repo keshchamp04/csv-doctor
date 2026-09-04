@@ -249,3 +249,74 @@ def test_generate_issues_thresholds():
     assert issues[3]['severity'] == 'medium' and issues[3]['factor'] == 'duplicates'
     assert issues[4]['severity'] == 'low' and issues[4]['factor'] == 'missing'
 
+
+from analysis.analyzer import generate_cleaning_script
+import os
+
+def test_generate_cleaning_script_full():
+    """
+    Test script generation on a report with issues in all categories.
+    Verifies valid Python syntax using ast.parse.
+    """
+    report = {
+        "quality_score": 50,
+        "issues": [
+            {"severity": "high", "column": "salary", "message": "High missingness"},
+            {"severity": "medium", "column": None, "message": "Duplicates detected"}
+        ],
+        "columns": {
+            "salary": {
+                "dtype": "float64",
+                "missing_pct": 60.0,
+                "numeric_stats": {"25%": 10, "75%": 20},
+                "outliers": {"count": 5, "pct": 10.0}
+            },
+            "name": {
+                "dtype": "object",
+                "missing_pct": 10.0
+            }
+        },
+        "duplicates": {"count": 10}
+    }
+    script_path = "test_gen_script.py"
+    generate_cleaning_script(report, script_path)
+    
+    # Verify file existence
+    assert os.path.exists(script_path)
+    
+    # Verify syntax
+    with open(script_path, "r") as f:
+        code = f.read()
+        import ast
+        ast.parse(code)
+        assert code.count("\n") > 5  # confirms real multi-line output, not one giant line
+        assert "\\n" not in code      # confirms no literal backslash-n leaked into the file
+    # Clean up
+    if os.path.exists(script_path):
+        os.remove(script_path)
+
+def test_generate_cleaning_script_clean():
+    """
+    Verify a clean report (no issues) still produces a runnable script.
+    """
+    report = {
+        "quality_score": 100,
+        "issues": [],
+        "columns": {},
+        "duplicates": {"count": 0}
+    }
+    script_path = "test_gen_script_clean.py"
+    generate_cleaning_script(report, script_path)
+    
+    assert os.path.exists(script_path)
+    
+    with open(script_path, "r") as f:
+        code = f.read()
+        import ast
+        ast.parse(code)
+        assert code.count("\n") > 5  # confirms real multi-line output, not one giant line
+        assert "\\n" not in code      # confirms no literal backslash-n leaked into the file
+        
+    if os.path.exists(script_path):
+        os.remove(script_path)
+

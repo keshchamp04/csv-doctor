@@ -191,3 +191,75 @@ def generate_issues(report: dict, quality_score: int) -> list[dict]:
     return issues
 
 
+import datetime
+import os
+
+def generate_cleaning_script(report: dict, output_path: str = "cleaned_script.py"):
+    """
+    Generates a standalone, runnable cleaning script based on the analysis report.
+    """
+    lines = []
+    
+    # 1. Header
+    lines.append(f'# Generated on: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}')
+    lines.append(f'# Data Quality Score: {report["quality_score"]}')
+    lines.append('# Issues:')
+    if not report.get("issues"):
+        lines.append('# - None')
+    else:
+        for issue in report["issues"]:
+            col_info = f" (Column: {issue['column']})" if issue.get("column") else ""
+            lines.append(f'# - [{issue["severity"].upper()}] {issue["message"]}{col_info}')
+    lines.append('')
+    
+    # 2. Imports and read_csv
+    lines.append('import pandas as pd')
+    lines.append('import numpy as np')
+    lines.append('')
+    lines.append('df = pd.read_csv("your_file.csv")')
+    lines.append('')
+    
+    # 3. Cleaning steps
+    # Missing values
+    lines.append('# --- Cleaning: Missing Values ---')
+    for col, col_data in report["columns"].items():
+        if col_data["missing_pct"] > 0:
+            if col_data["missing_pct"] > 50:
+                lines.append(f'# WARNING: Column "{col}" has >50% missing values. High risk for manual review.')
+            
+            # Check type more robustly
+            if any(t in col_data["dtype"] for t in ['float', 'int', 'number']):
+                lines.append(f'df["{col}"] = df["{col}"].fillna(df["{col}"].median())')
+            else:
+                lines.append(f'df["{col}"] = df["{col}"].fillna("Unknown")')
+    lines.append('')
+    
+    # Duplicates
+    lines.append('# --- Checking: Duplicates ---')
+    lines.append(f'# Duplicate row count: {report["duplicates"]["count"]}')
+    lines.append('')
+    
+    # Outliers
+    lines.append('# --- Checking: Outliers ---')
+    for col, col_data in report["columns"].items():
+        if col_data.get("outliers") and col_data["outliers"]["count"] > 0:
+            # Re-calculating bounds based on description:
+            # IQR = Q3 - Q1
+            # Lower = Q1 - 1.5 * IQR
+            # Upper = Q3 + 1.5 * IQR
+            stats = col_data["numeric_stats"]
+            iqr = stats["75%"] - stats["25%"]
+            lower = stats["25%"] - 1.5 * iqr
+            upper = stats["75%"] + 1.5 * iqr
+            lines.append(f'# Column "{col}": {col_data["outliers"]["count"]} outliers detected.')
+            lines.append(f'# Bounds: {lower:.2f} to {upper:.2f}')
+    lines.append('')
+    
+    # 4. Save
+    lines.append('df.to_csv("cleaned_output.csv", index=False)')
+    
+    # Write to disk
+    with open(output_path, "w") as f:
+        f.write("\n".join(lines))
+
+
