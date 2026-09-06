@@ -7,6 +7,9 @@ __pycache__/
 # Test data (large/downloaded datasets, not project code)
 backend/test_data/
 
+# Generated output (recreated by generate_cleaning_script / run_test.py)
+cleaned_output_data.csv
+
 # Node / Next.js (for when frontend gets added later)
 node_modules/
 .next/
