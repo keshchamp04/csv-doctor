@@ -191,13 +191,22 @@ def generate_issues(report: dict, quality_score: int) -> list[dict]:
     return issues
 
 
-import datetime
-import os
+def generate_cleaning_script(report: dict) -> None:
+    """
+    Generates a standalone, runnable cleaning script and saves it to 'cleaned_data_script.py'.
+    """
+    script_content = generate_cleaning_script_string(report)
+    with open("cleaned_data_script.py", "w") as f:
+        f.write(script_content)
 
-def generate_cleaning_script(report: dict, output_path: str = "cleaned_script.py"):
+
+
+def generate_cleaning_script_string(report: dict) -> str:
     """
-    Generates a standalone, runnable cleaning script based on the analysis report.
+    Generates a standalone, runnable cleaning script content based on the analysis report.
     """
+    # Simply reuse the logic from generate_cleaning_script, but returning the string
+    import datetime
     lines = []
     
     # 1. Header
@@ -258,8 +267,5 @@ def generate_cleaning_script(report: dict, output_path: str = "cleaned_script.py
     # 4. Save
     lines.append('df.to_csv("cleaned_output.csv", index=False)')
     
-    # Write to disk
-    with open(output_path, "w") as f:
-        f.write("\n".join(lines))
-
+    return "\n".join(lines)
 

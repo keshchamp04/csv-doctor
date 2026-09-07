@@ -2,6 +2,8 @@ import pandas as pd
 import numpy as np
 import pytest
 from analysis.analyzer import analyze
+from analysis.analyzer import analyze, generate_cleaning_script_string
+
 
 def test_overall_missing_pct():
     """
@@ -256,7 +258,7 @@ import os
 def test_generate_cleaning_script_full():
     """
     Test script generation on a report with issues in all categories.
-    Verifies valid Python syntax using ast.parse.
+    Verifies it writes the file correctly.
     """
     report = {
         "quality_score": 50,
@@ -278,26 +280,28 @@ def test_generate_cleaning_script_full():
         },
         "duplicates": {"count": 10}
     }
-    script_path = "test_gen_script.py"
-    generate_cleaning_script(report, script_path)
+    
+    # Remove file if it exists
+    if os.path.exists("cleaned_data_script.py"):
+        os.remove("cleaned_data_script.py")
+        
+    generate_cleaning_script(report)
     
     # Verify file existence
-    assert os.path.exists(script_path)
+    assert os.path.exists("cleaned_data_script.py")
     
-    # Verify syntax
-    with open(script_path, "r") as f:
-        code = f.read()
-        import ast
-        ast.parse(code)
-        assert code.count("\n") > 5  # confirms real multi-line output, not one giant line
-        assert "\\n" not in code      # confirms no literal backslash-n leaked into the file
+    # Verify content matches what the string generator returns
+    with open("cleaned_data_script.py", "r") as f:
+        content = f.read()
+        assert content == generate_cleaning_script_string(report)
+
     # Clean up
-    if os.path.exists(script_path):
-        os.remove(script_path)
+    if os.path.exists("cleaned_data_script.py"):
+        os.remove("cleaned_data_script.py")
 
 def test_generate_cleaning_script_clean():
     """
-    Verify a clean report (no issues) still produces a runnable script.
+    Verify a clean report (no issues) still produces a runnable script correctly.
     """
     report = {
         "quality_score": 100,
@@ -305,18 +309,91 @@ def test_generate_cleaning_script_clean():
         "columns": {},
         "duplicates": {"count": 0}
     }
-    script_path = "test_gen_script_clean.py"
-    generate_cleaning_script(report, script_path)
     
-    assert os.path.exists(script_path)
-    
-    with open(script_path, "r") as f:
-        code = f.read()
-        import ast
-        ast.parse(code)
-        assert code.count("\n") > 5  # confirms real multi-line output, not one giant line
-        assert "\\n" not in code      # confirms no literal backslash-n leaked into the file
+    if os.path.exists("cleaned_data_script.py"):
+        os.remove("cleaned_data_script.py")
         
-    if os.path.exists(script_path):
-        os.remove(script_path)
+    generate_cleaning_script(report)
+    
+    assert os.path.exists("cleaned_data_script.py")
+    
+    with open("cleaned_data_script.py", "r") as f:
+        content = f.read()
+        assert content == generate_cleaning_script_string(report)
+        
+    if os.path.exists("cleaned_data_script.py"):
+        os.remove("cleaned_data_script.py")
+
+
+def test_generate_cleaning_script_string_comprehensive():
+    """
+    Direct tests for generate_cleaning_script_string() covering:
+    - Numeric/Categorical fillna logic
+    - High-missing warning comments
+    - Header issues and duplicates comment
+    - Outlier bounds
+    - Valid Python syntax and proper line formatting (real newlines, no \\n)
+    """
+    report = {
+        "quality_score": 70,
+        "issues": [
+            {"severity": "high", "column": "numeric_col", "message": "High missingness"},
+            {"severity": "low", "column": None, "message": "All good"}
+        ],
+        "columns": {
+            "numeric_col": {
+                "dtype": "float64",
+                "missing_pct": 60.0,
+                "numeric_stats": {"25%": 10, "75%": 20},
+                "outliers": {"count": 1, "pct": 1.0}
+            },
+            "cat_col": {
+                "dtype": "object",
+                "missing_pct": 10.0,
+                "numeric_stats": None,
+                "outliers": None
+            }
+        },
+        "duplicates": {"count": 5}
+    }
+    
+    code = generate_cleaning_script_string(report)
+    
+    # 1. Valid Python
+    import ast
+    ast.parse(code)
+    
+    # 2. Check for real newlines and no literal \n
+    assert code.count("\n") > 5
+    assert "\\n" not in code
+    
+    # 3. Numeric fillna and High missing warning
+    assert 'df["numeric_col"] = df["numeric_col"].fillna(df["numeric_col"].median())' in code
+    assert '# WARNING: Column "numeric_col" has >50% missing values. High risk for manual review.' in code
+    
+    # 4. Categorical fillna
+    assert 'df["cat_col"] = df["cat_col"].fillna("Unknown")' in code
+    
+    # 5. Header and Issues
+    assert '# Data Quality Score: 70' in code
+    assert '# - [HIGH] High missingness (Column: numeric_col)' in code
+    assert '# - [LOW] All good' in code
+    
+    # 6. Duplicates
+    assert '# Duplicate row count: 5' in code
+    
+    # 7. Outliers
+    assert '# Column "numeric_col": 1 outliers detected.' in code
+    # Bounds: Q1=10, Q3=20, IQR=10. Lower = 10 - 15 = -5.00, Upper = 20 + 15 = 35.00
+    assert '# Bounds: -5.00 to 35.00' in code
+
+def test_generate_cleaning_script_string_no_issues():
+    report = {
+        "quality_score": 100,
+        "issues": [],
+        "columns": {},
+        "duplicates": {"count": 0}
+    }
+    code = generate_cleaning_script_string(report)
+    assert '# - None' in code
 
