@@ -12,6 +12,19 @@ st.title("CSV Doctor")
 
 uploaded_file = st.file_uploader("Upload your CSV", type="csv")
 
+if uploaded_file is not None:
+    if not uploaded_file.name.lower().endswith(".csv"):
+        st.error("⚠️ Please upload a valid CSV file (.csv extension required).")
+        st.stop()
+    
+    try:
+        # Quick validation read — just to catch malformed/corrupted files early
+        pd.read_csv(uploaded_file)
+        uploaded_file.seek(0)  # reset pointer so the real analysis step can read it again later
+    except Exception:
+        st.error("⚠️ This file couldn't be read as a CSV. Please check the file and try again.")
+        st.stop()
+
 if not uploaded_file:
     st.markdown("""
     CSV Doctor helps you clean your data efficiently.
